@@ -11,6 +11,10 @@
 #include "parse.h"
 
 int list_employees(struct dbheader_t *dbhdr, struct employee_t *employees) {
+	if (!dbhdr || !employees) {
+		return STATUS_SUCCESS;
+	}
+	
 	int i = 0;
 	for (; i < dbhdr->count; i++) {
 		printf("Employee %d\n", i);
@@ -22,22 +26,41 @@ int list_employees(struct dbheader_t *dbhdr, struct employee_t *employees) {
 }
 
 int add_employee(struct dbheader_t *dbhdr, struct employee_t **employees, char *addstring) {
+	// Validate input parameters
+	if (!dbhdr || !employees || !addstring) {
+		return STATUS_ERROR;
+	}
+
 	printf("%s\n", addstring);
 
 	char *name = strtok(addstring, ",");
+	if (!name) return STATUS_ERROR;
 
 	char *addr = strtok(NULL, ",");
+	if (!addr) return STATUS_ERROR;
 
 	char *hours = strtok(NULL, ",");
+	if (!hours) return STATUS_ERROR;
 
 	printf("%s %s %s\n", name, addr, hours);
 
-	
-	strncpy((*employees)[dbhdr->count-1].name, name, sizeof((*employees)[dbhdr->count-1].name));
-	strncpy((*employees)[dbhdr->count-1].address, addr, sizeof((*employees)[dbhdr->count-1].address));
+	// Increment count and reallocate
+	dbhdr->count++;
+	*employees = realloc(*employees, dbhdr->count * sizeof(struct employee_t));
+	if (*employees == NULL) {
+		printf("Realloc failed\n");
+		return STATUS_ERROR;
+	}
 
-	(*employees)[dbhdr->count-1].hours = atoi(hours);
+	// Add the new employee at the end
+	int index = dbhdr->count - 1;
+	strncpy((*employees)[index].name, name, sizeof((*employees)[index].name));
+	(*employees)[index].name[sizeof((*employees)[index].name) - 1] = '\0';
 	
+	strncpy((*employees)[index].address, addr, sizeof((*employees)[index].address));
+	(*employees)[index].address[sizeof((*employees)[index].address) - 1] = '\0';
+
+	(*employees)[index].hours = atoi(hours);
 
 	return STATUS_SUCCESS;
 }
@@ -48,11 +71,16 @@ int read_employees(int fd, struct dbheader_t *dbhdr, struct employee_t **employe
 		return STATUS_ERROR;
 	}
 
-
 	int count = dbhdr->count;
 
+	// Handle empty database case
+	if (count == 0) {
+		*employeesOut = NULL;
+		return STATUS_SUCCESS;
+	}
+
 	struct employee_t *employees = calloc(count, sizeof(struct employee_t));
-	if (employees == (void*)-1) {
+	if (employees == NULL || employees == (void*)-1) {
 		printf("Malloc failed\n");
 		return STATUS_ERROR;
 	}
@@ -77,19 +105,23 @@ int output_file(int fd, struct dbheader_t *dbhdr, struct employee_t *employees) 
 
 	int realcount = dbhdr->count;
 
-	dbhdr->magic = htonl(dbhdr->magic);
-	dbhdr->filesize = htonl(sizeof(struct dbheader_t) + (sizeof(struct employee_t) * realcount));
-	dbhdr->count = htons(dbhdr->count);
-	dbhdr->version = htons(dbhdr->version);
+	// Create a copy of header to avoid modifying original
+	struct dbheader_t header_copy = *dbhdr;
+	header_copy.magic = htonl(header_copy.magic);
+	header_copy.filesize = htonl(sizeof(struct dbheader_t) + (sizeof(struct employee_t) * realcount));
+	header_copy.count = htons(header_copy.count);
+	header_copy.version = htons(header_copy.version);
 
 	lseek(fd, 0, SEEK_SET);
 
-	write(fd, dbhdr, sizeof(struct dbheader_t));
+	write(fd, &header_copy, sizeof(struct dbheader_t));
 
 	int i = 0;
 	for (; i < realcount; i++) {
-		employees[i].hours = htonl(employees[i].hours);
-		write(fd, &employees[i], sizeof(struct employee_t));
+		// Create a copy of employee to avoid modifying original
+		struct employee_t emp_copy = employees[i];
+		emp_copy.hours = htonl(emp_copy.hours);
+		write(fd, &emp_copy, sizeof(struct employee_t));
 	}
 
 	return STATUS_SUCCESS;
