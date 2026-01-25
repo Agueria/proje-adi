@@ -68,7 +68,7 @@ int main(int argc, char *argv[]) {
 			return -1;
 		}
 
-		if (create_db_header(dbfd, &dbhdr) == STATUS_ERROR) {
+		if (create_db_header(&dbhdr) == STATUS_ERROR) {
 			printf("Failed to create database header\n"); 
 			return -1;
 		}
@@ -93,7 +93,7 @@ int main(int argc, char *argv[]) {
 	if (addstring) {
 		dbhdr->count++;
 		employees = realloc(employees, dbhdr->count*(sizeof(struct employee_t)));
-		add_employee(dbhdr, employees, addstring);
+		add_employee(dbhdr, &employees, addstring);
 	}
 
 	if (list) {
